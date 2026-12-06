@@ -1,107 +1,123 @@
-# FiveM Installer & Updater
+# FiveM Updater
 
-A simple Bash script for the fully automated installation and update of a FiveM Server (txAdmin) on Debian-based systems (Ubuntu, Debian, etc.).
+A lightweight Bash script that keeps the FXServer artifacts of a FiveM server (txAdmin) up to date on Debian-based systems. Once a day it checks for a new build. If one is found, it posts a maintenance announcement to Discord and then installs the update at the scheduled time.
 
-## ✨ Features
+It is designed for servers installed with [Twe3x/fivem-installer](https://github.com/Twe3x/fivem-installer), but it works with any setup that uses the same directory layout.
 
-* **txAdmin Integration**: Sets up txAdmin by default (Port 40120).
-* **Artifacts Management**:
-    * Automatically detects "Latest" and "Recommended" versions.
-    * Supports custom version inputs.
-    * Easy **Update** mode for existing installations.
-* **Server Data**: Automatically clones `cfx-server-data` and creates a pre-configured `server.cfg`.
-* **Database (Optional)**:
-    * Installation of MariaDB & PHPMyAdmin (via integrated installer).
-    * Automatic creation of a `fivem` database and user.
-* **Management**:
-    * Generates helper scripts: `start.sh`, `stop.sh`, `attach.sh`.
-    * Runs inside a `screen` session for stability.
-* **Auto-Start**: Optional Crontab setup (`@reboot`) to automatically start the server after a system reboot.
+## Features
 
-## 📋 Prerequisites
+- **Fully automatic updates**: checks for a new build every day and installs it at a fixed maintenance time (default `00:00`).
+- **Discord announcements**: clean, professional embeds for scheduled maintenance, successful updates and failed updates. Branding, colour and logo are configurable, and a role can be pinged optionally.
+- **Minimal downtime**: the new build is downloaded and unpacked while the server is still running. The server is stopped only to swap the files, which is an instant move on the same filesystem, and then restarted.
+- **Automatic rollback**: if the new build does not come online (txAdmin and game port), the previous build is restored and started again.
+- **Low resource usage**: there is no background daemon, just two short cron runs a day. Downloads and unpacking run with the lowest CPU and I/O priority (`nice 19`, `ionice idle`).
+- **Safe for your data**: only the artifact files (`alpine/`, `run.sh`) are replaced. `txData`, `server-data`, resources and configs are never touched.
+- **Legacy and Enhanced**: uses FiveM Legacy by default and can be switched to FiveM for GTA V Enhanced with one setting.
 
-* **OS**: Debian, Ubuntu, or other Debian-based distributions.
-* **Permissions**: Root access is required.
-* **Ports**: By default, ports `30120` (Game) and `40120` (txAdmin) are required.
+## Requirements
 
-## 🚀 Installation (Quick Start)
+- Debian 11/12, Ubuntu or another Debian-based distribution
+- Root access
+- A FiveM server set up with txAdmin, for example via Twe3x/fivem-installer
+- `curl`, `jq`, `screen`, `lsof`, `xz-utils`, `procps`, `util-linux` (already present after the Twe3x installer)
 
-Simply run the following command as **root** to start the interactive menu:
+## Installation
 
 ```bash
-bash <(curl -s https://raw.githubusercontent.com/Twe3x/fivem-installer/main/setup.sh)
+cd /root
+curl -fsSL -o fivem-updater.sh https://raw.githubusercontent.com/<USER>/fivem-updater/main/fivem-updater.sh
+nano fivem-updater.sh                     # set WEBHOOK_URL and branding
+bash fivem-updater.sh install
 ```
 
-Follow the on-screen instructions. You can choose between:
-1.  **Install FiveM**: Fresh installation.
-2.  **Update FiveM**: Update artifacts of an existing installation.
+`install` copies the script to `/usr/local/sbin/fivem-updater`, creates the cron jobs and records the currently released build as the installed one.
 
-## 🛠️ Server Management
+If your artifacts are older than the latest release, run an update once right away:
 
-After installation, the server is located in `/home/FiveM` by default. You will find the following helper scripts there:
+```bash
+fivem-updater now --force
+```
+
+Make sure the server uses your local time zone, so that `00:00` is local midnight:
+
+```bash
+timedatectl set-timezone Europe/Berlin
+```
+
+## Commands
 
 | Command | Description |
 | :--- | :--- |
-| `sh /home/FiveM/start.sh` | Starts the server (if not already running). |
-| `sh /home/FiveM/stop.sh` | Stops the server (terminates the screen session). |
-| `sh /home/FiveM/attach.sh` | Opens the live console (Screen Session). Detach with `CTRL+A` then `D`. |
+| `fivem-updater install` | Install the cron jobs and record the current build |
+| `fivem-updater uninstall` | Remove the cron jobs |
+| `fivem-updater check` | Look for a new build and announce it (runs via cron) |
+| `fivem-updater run` | Apply a scheduled update (runs via cron at the update time) |
+| `fivem-updater now [--force]` | Update immediately |
+| `fivem-updater status` | Show the installed, pending and latest build |
+| `fivem-updater test` | Send a test embed to the Discord webhook |
 
-**txAdmin Login:**
-At the end of the installation, the script will display the URL (e.g., `http://your-ip:40120`) and the **PIN Code** required for the initial setup.
+## Configuration
 
-## 🤖 CLI Options (Advanced / Automation)
+All settings are at the top of the script. You can also keep them in `/etc/fivem-updater.conf`, which overrides the script values, so the script can be updated without losing your settings.
 
-The script can be controlled entirely without user interaction, making it ideal for automated installation.
-
-**General Options:**
-
-| Option | Description |
-| :--- | :--- |
-| `--non-interactive` | Skips all prompts (requires additional flags). |
-| `-v, --version <URL\|latest>` | Selects a specific version or "latest". |
-| `-u, --update <path>` | Starts update mode for the specified directory. |
-| `-c, --crontab` | Enables automatic start on system reboot. |
-| `--no-txadmin` | Disables txAdmin and uses pure `cfx-server-data`. |
-| `--kill-port` | Forcefully kills processes on port 40120 if in use. |
-| `--delete-dir` | Deletes the installation directory (`/home/FiveM`) if it exists (Use with caution!). |
-
-**Database & PHPMyAdmin Options:**
-
-| Option | Description |
-| :--- | :--- |
-| `-p, --phpmyadmin` | Enables installation of MariaDB and PHPMyAdmin. |
-| `--security` | (Required for non-interactive) Selects secure installation mode for PMA. |
-| `--simple` | (Required for non-interactive) Selects simple installation mode. |
-| `--db_user <name>` | Sets the database username. |
-| `--db_password <pw>` | Sets the database password. |
-| `--generate_password` | Automatically generates a secure database password. |
-
-**Example for a fully automated installation:**
 ```bash
-bash <(curl -s https://raw.githubusercontent.com/Twe3x/fivem-installer/main/setup.sh) --non-interactive --crontab --version latest --phpmyadmin --simple --generate_password
+WEBHOOK_URL="https://discord.com/api/webhooks/..."
+MENTION_ROLE_ID=""                  # optional role to ping in announcements
+
+FIVEM_EDITION="legacy"              # legacy | enhanced
+
+CHECK_TIME="18:00"                  # daily check, announcement is sent then
+UPDATE_TIME="00:00"                 # maintenance time
+EXPECTED_DOWNTIME="Approx. 2-5 minutes"
+
+BRAND_NAME="Your Server Name"
+BRAND_TEAM="Your Server Name | Development"
+BRAND_COLOR="#C9A227"
+BRAND_LOGO_URL=""                   # optional PNG logo (https)
+BRAND_WEBSITE=""                    # optional link
+NOTIFY_RESULT=true                  # post a follow-up embed after the update
 ```
 
-## 📂 File Structure
+| Setting | Default | Description |
+| :--- | :--- | :--- |
+| `BASE_DIR` | `/home/FiveM` | Installation directory |
+| `SERVER_DIR` | `/home/FiveM/server` | Artifact directory (`alpine/`, `run.sh`) |
+| `START_SCRIPT` | `/home/FiveM/start.sh` | Script used to start the server |
+| `SCREEN_NAME` | `fivem` | Screen session of the server |
+| `TXADMIN_PORT` | `40120` | txAdmin port (health check) |
+| `GAME_PORT` | `30120` | Game port (health check, `""` to disable) |
 
-The default installation directory is `/home/FiveM`.
+Run `fivem-updater install` again after changing `CHECK_TIME` or `UPDATE_TIME`.
+
+## How it works
+
+1. **Check (daily, `CHECK_TIME`)**: reads the latest artifact URL from the official FiveM download page and compares it with the installed build. If a new build is available, it is scheduled for the next `UPDATE_TIME` and announced in Discord.
+2. **Update (`UPDATE_TIME`)**: if an update is pending, the script downloads and unpacks it into a staging folder. It then stops the server, swaps in the new files, keeps the old ones as a backup and starts the server again.
+3. **Health check**: waits for txAdmin and the game port. On success, a "Maintenance Complete" embed is sent. On failure, the previous build is restored and a "Maintenance Postponed" embed is sent.
+
+## Files
 
 ```text
-/home/FiveM/
-├── server/          # FiveM Artifacts (FXServer)
-├── server-data/     # Resources and server.cfg
-├── start.sh         # Start script
-├── stop.sh          # Stop script
-└── attach.sh        # Open console
+/usr/local/sbin/fivem-updater          installed script
+/etc/fivem-updater.conf                optional configuration
+/etc/cron.d/fivem-updater              cron jobs
+/var/lib/fivem-updater/                state (installed / pending build)
+/var/log/fivem-updater.log             log file
+/home/FiveM/server/.update-backup/     previous build (kept until the next update)
 ```
 
-## 🤝 Contributing
+## Uninstall
 
-Pull requests are welcome!
+```bash
+fivem-updater uninstall
+rm -f /usr/local/sbin/fivem-updater /etc/fivem-updater.conf
+rm -rf /var/lib/fivem-updater /var/log/fivem-updater.log
+```
 
-## 📜 License
+## License
 
-This project is distributed under the **GPL-3.0** License. See [LICENSE](LICENSE) for details.
+This project is licensed under the **GPL-3.0** license.
 
-Credits:
-* Uses [PHPMyAdminInstaller](https://github.com/JulianGransee/PHPMyAdminInstaller) by JulianGransee.
-* Uses [BashSelect](https://github.com/JulianGransee/BashSelect.sh) for menus by JulianGransee.
+## Credits
+
+- Artifact detection is based on [Twe3x/fivem-installer](https://github.com/Twe3x/fivem-installer) (GPL-3.0).
