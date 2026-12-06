@@ -25,7 +25,7 @@ It is designed for servers installed with [Twe3x/fivem-installer](https://github
 
 ```bash
 cd /root
-curl -fsSL -o fivem-updater.sh https://raw.githubusercontent.com/<USER>/fivem-updater/main/fivem-updater.sh
+curl -fsSL -o fivem-updater.sh https://raw.githubusercontent.com/dreimalneunundsechzig/fivem-updater/main/fivem-updater.sh
 nano fivem-updater.sh                     # set WEBHOOK_URL and branding
 bash fivem-updater.sh install
 ```
